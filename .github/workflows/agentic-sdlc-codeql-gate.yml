@@ -117,7 +117,9 @@ jobs:
 
           Commit: $MAIN_SHA
 
-          No product context is recorded here yet. Add it to this description. The orchestrator will wait for details instead of inferring them.
+          Product context: This repository contains SmartServe, an Enterprise IT Service & Access Request Management Portal, and an Agentic SDLC automation platform. SmartServe uses a React and TypeScript frontend, a .NET 8 Web API, Azure SQL with EF Core, and Microsoft Entra ID authentication.
+
+          No specific product change or objective is attached to this CodeQL-triggered intake. Add the problem, desired outcome, and stakeholders to this description. The orchestrator will wait for those details instead of inferring them.
           EOF
                 ISSUE_URL="$(gh issue create --repo "$GITHUB_REPOSITORY" \
                   --title "$TITLE" --body-file /tmp/sdlc-intake.md \
