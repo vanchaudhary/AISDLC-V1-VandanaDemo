@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using SmartServe.Api.Data;
@@ -72,6 +73,41 @@ public class EndpointAuthorizationTests : IAsyncLifetime
 
     private record Case(string Name, HttpMethod Method, Func<string> Path, Func<object?>? Body,
         string RequiredRole, string RequiredUserId, HttpStatusCode ExpectedSuccess);
+
+    [Fact]
+    public async Task Employee_list_and_detail_are_restricted_to_the_request_owner()
+    {
+        using var list = new HttpRequestMessage(HttpMethod.Get, "/api/requests");
+        list.Headers.Add("Authorization", SmartServeWebApplicationFactory.BearerFor("employee-1", Roles.Employee));
+        using var listResponse = await _client.SendAsync(list);
+        listResponse.EnsureSuccessStatusCode();
+        var requests = await listResponse.Content.ReadFromJsonAsync<List<RequestResponse>>(TestJson.Options);
+        var owned = Assert.Single(requests!);
+        Assert.Equal(_underReviewRequestId, owned.Id);
+        Assert.Equal("employee-1", owned.RequesterId);
+
+        using var ownDetail = new HttpRequestMessage(HttpMethod.Get, $"/api/requests/{_underReviewRequestId}");
+        ownDetail.Headers.Add("Authorization", SmartServeWebApplicationFactory.BearerFor("employee-1", Roles.Employee));
+        using var ownResponse = await _client.SendAsync(ownDetail);
+        ownResponse.EnsureSuccessStatusCode();
+        Assert.Equal(_underReviewRequestId, (await ownResponse.Content.ReadFromJsonAsync<RequestResponse>(TestJson.Options))!.Id);
+
+        using var otherDetail = new HttpRequestMessage(HttpMethod.Get, $"/api/requests/{_approvedRequestId}");
+        otherDetail.Headers.Add("Authorization", SmartServeWebApplicationFactory.BearerFor("employee-1", Roles.Employee));
+        using var otherResponse = await _client.SendAsync(otherDetail);
+        using var missingDetail = new HttpRequestMessage(HttpMethod.Get, $"/api/requests/{Guid.NewGuid()}");
+        missingDetail.Headers.Add("Authorization", SmartServeWebApplicationFactory.BearerFor("employee-1", Roles.Employee));
+        using var missingResponse = await _client.SendAsync(missingDetail);
+        Assert.Equal(HttpStatusCode.NotFound, otherResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, missingResponse.StatusCode);
+        var otherBody = JsonNode.Parse(await otherResponse.Content.ReadAsStringAsync())!.AsObject();
+        var missingBody = JsonNode.Parse(await missingResponse.Content.ReadAsStringAsync())!.AsObject();
+        otherBody.Remove("traceId");
+        missingBody.Remove("traceId");
+        Assert.Equal(missingBody.ToJsonString(), otherBody.ToJsonString());
+        Assert.False(otherBody.ContainsKey("requesterId"));
+        Assert.False(otherBody.ContainsKey("description"));
+    }
 
     [Fact]
     public async Task Every_endpoint_enforces_authentication_and_role_then_succeeds()
