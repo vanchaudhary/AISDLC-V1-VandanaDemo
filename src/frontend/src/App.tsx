@@ -12,6 +12,7 @@ export default function App(): React.ReactElement {
   const [requestTypes, setRequestTypes] = useState<RequestType[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [selectedRequestId, setSelectedRequestId] = useState<string | null>(null);
   const [form, setForm] = useState({ kind: 'Access' as RequestKind, requestTypeId: '', title: '', description: '' });
 
   async function refresh(): Promise<void> {
@@ -141,7 +142,9 @@ export default function App(): React.ReactElement {
         </form>
       </section>
 
-      <section>
+      {selectedRequestId ? (
+        <RequestDetails key={selectedRequestId} id={selectedRequestId} onBack={() => setSelectedRequestId(null)} />
+      ) : <section>
         <h2>My requests {loading && <small>(loading…)</small>}</h2>
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
           <thead>
@@ -156,7 +159,7 @@ export default function App(): React.ReactElement {
           <tbody>
             {requests.map((r) => (
               <tr key={r.id}>
-                <td style={td}>{r.title}</td>
+                <td style={td}><button type="button" onClick={() => setSelectedRequestId(r.id)}>{r.title}</button></td>
                 <td style={td}>{r.kind}</td>
                 <td style={td}>{r.requestTypeName}</td>
                 <td style={td}>{r.status}</td>
@@ -168,8 +171,42 @@ export default function App(): React.ReactElement {
             )}
           </tbody>
         </table>
-      </section>
+      </section>}
     </main>
+  );
+}
+
+function RequestDetails({ id, onBack }: { id: string; onBack: () => void }): React.ReactElement {
+  const [request, setRequest] = useState<PortalRequest | null>(null);
+  const [error, setError] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    api.get(id).then((result) => {
+      if (result.id !== id) throw new Error('Unexpected request.');
+      if (active) setRequest(result);
+    }).catch(() => {
+      if (active) setError(true);
+    });
+    return () => { active = false; };
+  }, [id]);
+
+  return (
+    <section>
+      <button type="button" onClick={onBack}>&larr; Back to my requests</button>
+      <h2>Request details</h2>
+      {error ? <p role="alert">Unable to load request details.</p> : request ? (
+        <dl>
+          <dt>Title</dt><dd>{request.title}</dd>
+          <dt>Description</dt><dd>{request.description}</dd>
+          <dt>Kind</dt><dd>{request.kind}</dd>
+          <dt>Type</dt><dd>{request.requestTypeName}</dd>
+          <dt>Status</dt><dd>{request.status}</dd>
+          <dt>Created</dt><dd>{new Date(request.createdAt).toLocaleString()}</dd>
+          {request.updatedAt && <><dt>Updated</dt><dd>{new Date(request.updatedAt).toLocaleString()}</dd></>}
+        </dl>
+      ) : <p role="status">Loading request details…</p>}
+    </section>
   );
 }
 
